@@ -5,6 +5,7 @@ Recomputes every headline number from the CSVs / DB independently.
 Exit code 0 = all pass.
 """
 import csv
+import re
 import sqlite3
 import sys
 from datetime import date
@@ -134,6 +135,76 @@ def main():
               sum(1 for b in bookings if b["room_type"] == "Standard") * 100
               - 17.2) < 0.05)
 
+    print("== findings twins (README numbers the DAX table alone "
+          "does not pin) ==")
+    ota_rev = sum(int(b["total_pkr"]) for b in stayed
+                  if b["channel"] == "OTA")
+    check("OTA revenue share is 37.3% (Revenue Share by Channel twin)",
+          abs(ota_rev / revenue * 100 - 37.3) < 0.05,
+          f"{ota_rev / revenue * 100:.1f}%")
+    shares = {c: sum(int(b["total_pkr"]) for b in stayed
+                     if b["channel"] == c) / revenue * 100
+              for c in ("OTA", "Direct", "Walk-in", "Travel Agent")}
+    check("channel revenue shares are OTA 37.3 / Direct 28.7 / "
+          "Travel Agent 18.1 / Walk-in 15.9",
+          all(abs(shares[c] - v) < 0.05 for c, v in
+              (("OTA", 37.3), ("Direct", 28.7),
+               ("Travel Agent", 18.1), ("Walk-in", 15.9))),
+          f"{shares}")
+    dlx = [b for b in stayed if b["room_type"] == "Deluxe"]
+    std = [b for b in stayed if b["room_type"] == "Standard"]
+    dlx_rev = sum(int(b["total_pkr"]) for b in dlx)
+    std_rev = sum(int(b["total_pkr"]) for b in std)
+    check("Deluxe earns more than Standard with 78 fewer bookings "
+          "(143 / PKR 5,643,000 vs 221 / PKR 5,517,900)",
+          len(dlx) == 143 and len(std) == 221
+          and dlx_rev == 5643000 and std_rev == 5517900,
+          f"{len(dlx)} / {dlx_rev:,} vs {len(std)} / {std_rev:,}")
+    check("one Deluxe booking is worth ~1.6 Standard bookings",
+          abs((dlx_rev / len(dlx)) / (std_rev / len(std)) - 1.58) < 0.02,
+          f"{(dlx_rev / len(dlx)) / (std_rev / len(std)):.2f}x")
+    monthly_rev = {m: sum(int(b["total_pkr"]) for b in stayed
+                          if b["checkin_date"][:7] == m)
+                   for m in ("2026-01", "2026-02", "2026-03",
+                             "2026-04", "2026-05", "2026-06")}
+    check("monthly revenue is Jan 2,293,700 -> May 3,690,700 -> "
+          "Jun 2,909,400",
+          monthly_rev == {"2026-01": 2293700, "2026-02": 2341700,
+                          "2026-03": 3201500, "2026-04": 3688500,
+                          "2026-05": 3690700, "2026-06": 2909400},
+          f"{monthly_rev}")
+    monthly_stayed = {m: sum(1 for b in stayed
+                             if b["checkin_date"][:7] == m)
+                      for m in ("2026-01", "2026-02", "2026-03",
+                                "2026-04", "2026-05", "2026-06")}
+    check("monthly stayed bookings are 62 / 66 / 91 / 90 / 96 / 83 "
+          "(June dip 96 -> 83)",
+          monthly_stayed == {"2026-01": 62, "2026-02": 66,
+                             "2026-03": 91, "2026-04": 90,
+                             "2026-05": 96, "2026-06": 83},
+          f"{monthly_stayed}")
+    ch_stayed = {c: sum(1 for b in stayed if b["channel"] == c)
+                 for c in ("OTA", "Direct", "Walk-in", "Travel Agent")}
+    check("stayed bookings by channel are OTA 191 / Direct 135 / "
+          "Travel Agent 89 / Walk-in 73",
+          ch_stayed == {"OTA": 191, "Direct": 135,
+                        "Travel Agent": 89, "Walk-in": 73},
+          f"{ch_stayed}")
+    def _cx_rate(rows):
+        return (sum(1 for b in rows if b["status"] == "cancelled")
+                / len(rows) * 100)
+    check("cancellation by channel: Direct 16.3%, Travel Agent 9.9%",
+          abs(_cx_rate([b for b in bookings if b["channel"] == "Direct"])
+              - 16.3) < 0.05
+          and abs(_cx_rate([b for b in bookings
+                            if b["channel"] == "Travel Agent"]) - 9.9) < 0.05)
+    check("cancellation by room type: Standard 17.2%, Executive 14.4%, "
+          "Deluxe 10.6%, Family Suite 10.3%",
+          all(abs(_cx_rate([b for b in bookings
+                            if b["room_type"] == t]) - v) < 0.05
+              for t, v in (("Standard", 17.2), ("Executive Suite", 14.4),
+                          ("Deluxe", 10.6), ("Family Suite", 10.3))))
+
     print("== SQLite model ==")
     con = sqlite3.connect(DB)
     check("DB holds 40 rooms",
@@ -178,6 +249,18 @@ def main():
               f"{p.stat().st_size if p.exists() else 0} bytes")
     check("kpi_summary.txt exists",
           (OUT / "kpi_summary.txt").exists())
+
+    print("== suite size ==")
+    # The README names the exact check count; this check pins it, so a
+    # count added here without updating the README fails the suite.
+    # (+1: this check itself is part of the total it verifies.)
+    readme_claim = re.search(r"(\d+) checks, all passing",
+                             (ROOT / "README.md").read_text(encoding="utf-8"))
+    check("README check count matches the suite size",
+          readme_claim is not None
+          and int(readme_claim.group(1)) == passed + failed + 1,
+          f"README says {readme_claim.group(1) if readme_claim else 'none'}, "
+          f"suite has {passed + failed + 1}")
 
     print(f"\n{passed} passed, {failed} failed")
     return 1 if failed else 0

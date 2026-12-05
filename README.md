@@ -22,15 +22,16 @@ deterministically, seed 14) · Dictionary: `data/README.md` · Built
 database: `data/hotel.db` (rebuild any time with
 `python3 src/build_model.py`).
 
-## How to run (3 steps)
+## How to run (6 steps)
 
 1. `cd mini14-powerbi-hotel-one-pager`
-2. `python3 src/generate_data.py` — regenerates `data/*.csv`
+2. `pip install -r requirements.txt` — matplotlib for the previews
+3. `python3 src/generate_data.py` — regenerates `data/*.csv`
    (deterministic, seed 14)
-3. `python3 src/build_model.py` — builds `data/hotel.db` + writes
+4. `python3 src/build_model.py` — builds `data/hotel.db` + writes
    `outputs/kpi_summary.txt`
-4. `python3 src/render_previews.py` — renders the 4 preview PNGs
-5. `python3 src/checks.py` — 56 checks, all passing
+5. `python3 src/render_previews.py` — renders the 4 preview PNGs
+6. `python3 src/checks.py` — 66 checks, all passing
 
 Requires Python 3.10+ and SQLite (standard library) + matplotlib
 for the previews. Verified on Python 3.12.3, SQLite 3.45.1.
@@ -68,7 +69,7 @@ Jan–Jun 2026 (181 rows). Relationships for Power BI are listed in
 - **Deluxe earns more than Standard with 78 fewer bookings:**
   Deluxe brings 143 stayed bookings and PKR 5,643,000; Standard
   brings 221 bookings and PKR 5,517,900. *So what:* one Deluxe
-  booking is worth ~1.5 Standard bookings — the upsell conversation
+  booking is worth ~1.6 Standard bookings — the upsell conversation
   at check-in pays more than the acquisition conversation.
 - **Standard cancels most, and Direct cancels most:** Standard rooms
   cancel at 17.2% (Family Suite lowest at 10.3%) and the Direct
