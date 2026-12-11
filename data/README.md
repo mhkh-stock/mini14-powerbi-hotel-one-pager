@@ -40,7 +40,7 @@ refunded PKR 2,312,400; 25 failed payments (the no-shows).
 
 ## Design notes (what the data was built to show)
 
-- Occupancy is low on purpose: 20.4% overall, best month only 24.6%
+- Occupancy is low on purpose: 20.3% overall in-window, best month 24.4%
   (April) — the headline finding is the empty-room problem, not a
   healthy hotel. Stayed bookings are generated room by room, day by
   day, so a room is never double-booked and occupancy can never
@@ -50,5 +50,5 @@ refunded PKR 2,312,400; 25 failed payments (the no-shows).
 - Standard cancels most (17.2%) and the Direct channel cancels most
   (16.3%); Travel Agent cancels least (9.9%) — the confirmation-call
   finding.
-- Revenue grows monthly Jan–May, then dips in June (PKR 3,690,700 →
-  PKR 2,909,400) — the early-warning finding.
+- Allocated room revenue grows Jan–Apr (PKR 3,643,500 peak), then
+  eases to PKR 3,032,700 in June — the early-warning finding.

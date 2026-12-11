@@ -9,8 +9,7 @@ DROP TABLE IF EXISTS dim_date;
 
 CREATE TABLE dim_room (
     room_id TEXT PRIMARY KEY,
-    room_type TEXT NOT NULL CHECK (room_type IN ('Standard', 'Deluxe',
-        'Executive Suite', 'Family Suite')),
+    room_type TEXT NOT NULL,  -- free text: a new room type needs no schema change
     nightly_rate_pkr INTEGER NOT NULL CHECK (nightly_rate_pkr > 0),
     floor INTEGER NOT NULL CHECK (floor BETWEEN 1 AND 3),
     capacity INTEGER NOT NULL CHECK (capacity BETWEEN 1 AND 4)
@@ -33,8 +32,7 @@ CREATE TABLE fact_bookings (
     checkout_date TEXT NOT NULL,
     nights INTEGER NOT NULL CHECK (nights BETWEEN 1 AND 5),
     room_type TEXT NOT NULL,
-    channel TEXT NOT NULL CHECK (channel IN ('OTA', 'Direct', 'Walk-in',
-        'Travel Agent')),
+    channel TEXT NOT NULL,  -- free text: a new channel needs no schema change
     guests INTEGER NOT NULL CHECK (guests BETWEEN 1 AND 4),
     nightly_rate_pkr INTEGER NOT NULL CHECK (nightly_rate_pkr > 0),
     total_pkr INTEGER NOT NULL CHECK (total_pkr > 0),

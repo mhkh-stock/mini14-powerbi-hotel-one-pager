@@ -64,8 +64,8 @@ whether the biggest channel is also the most profitable one.
 
 ## 5. Check it (1 min)
 
-- `Total Revenue` = PKR 18,125,500, `Occupancy Rate` = 20.4%,
-  `ADR` = PKR 12,288, `RevPAR` = PKR 2,504 — all four must match
+- `Total Revenue` = PKR 18,125,500, `Room Revenue` = PKR 18,058,700,
+  `Occupancy Rate` = 20.3%, `ADR` = PKR 12,285, `RevPAR` = PKR 2,494 — all four must match
   `outputs/kpi_summary.txt`. If any card disagrees, the model
   relationships are wrong — not the measure.
 - `Total Bookings` = 598 and `Cancellation Rate` = 14.2% must match

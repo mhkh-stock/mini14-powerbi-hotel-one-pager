@@ -3,8 +3,12 @@
 
 matplotlib renders of the same numbers the Power BI page will show —
 proof the model is right before Power BI opens, not the dashboard itself.
+Monthly revenue/occupancy allocate each stayed night to its own
+month; months and room count come from the model, never typed in.
 """
+import calendar
 import sqlite3
+from datetime import date, timedelta
 from pathlib import Path
 
 import matplotlib
@@ -14,10 +18,6 @@ import matplotlib.pyplot as plt
 ROOT = Path(__file__).resolve().parents[1]
 DB = ROOT / "data" / "hotel.db"
 OUT = ROOT / "outputs"
-
-MONTHS = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"]
-DAYS_IN_MONTH = {"2026-01": 31, "2026-02": 28, "2026-03": 31,
-                 "2026-04": 30, "2026-05": 31, "2026-06": 30}
 
 
 def bar(title, labels, values, path, ylabel, fmt="{:,.0f}"):
@@ -37,24 +37,40 @@ def bar(title, labels, values, path, ylabel, fmt="{:,.0f}"):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    if not DB.exists():
+        raise SystemExit("FAIL: data/hotel.db missing — run "
+                         "python3 src/build_model.py first")
     con = sqlite3.connect(DB)
+    months = [r[0] for r in con.execute(
+        "SELECT DISTINCT month_label FROM dim_date ORDER BY month_label")]
+    rooms = con.execute("SELECT COUNT(*) FROM dim_room").fetchone()[0]
+    first = date.fromisoformat(
+        con.execute("SELECT MIN(date) FROM dim_date").fetchone()[0])
+    last = date.fromisoformat(
+        con.execute("SELECT MAX(date) FROM dim_date").fetchone()[0])
 
-    monthly = dict(con.execute(
-        "SELECT strftime('%Y-%m', checkin_date), SUM(total_pkr) "
-        "FROM fact_bookings WHERE status='stayed' "
-        "GROUP BY 1 ORDER BY 1"))
-    bar("Paid revenue by month (PKR) — Margalla View Hotel, Jan–Jun 2026",
-        MONTHS, [monthly[m] for m in MONTHS],
+    monthly_rev = {m: 0 for m in months}
+    monthly_nights = {m: 0 for m in months}
+    for checkin, checkout, rate in con.execute(
+            "SELECT checkin_date, checkout_date, nightly_rate_pkr "
+            "FROM fact_bookings WHERE status='stayed'"):
+        day = max(date.fromisoformat(checkin), first)
+        end = min(date.fromisoformat(checkout), last + timedelta(days=1))
+        while day < end:
+            monthly_rev[day.strftime("%Y-%m")] += rate
+            monthly_nights[day.strftime("%Y-%m")] += 1
+            day += timedelta(days=1)
+    bar(f"Room revenue by month (PKR, allocated by night) — "
+        f"Margalla View Hotel, {months[0]} to {months[-1]}",
+        months, [monthly_rev[m] for m in months],
         OUT / "preview_revenue_by_month.png",
         "PKR", fmt="PKR {:,.0f}")
 
-    nights = dict(con.execute(
-        "SELECT strftime('%Y-%m', checkin_date), SUM(nights) "
-        "FROM fact_bookings WHERE status='stayed' "
-        "GROUP BY 1 ORDER BY 1"))
-    occ = [nights[m] / (40 * DAYS_IN_MONTH[m]) * 100 for m in MONTHS]
-    bar("Occupancy rate by month (%) — 40 rooms, Jan–Jun 2026",
-        MONTHS, occ, OUT / "preview_occupancy_by_month.png",
+    occ = [monthly_nights[m] / (rooms * calendar.monthrange(
+        int(m[:4]), int(m[5:7]))[1]) * 100 for m in months]
+    bar(f"Occupancy rate by month (%) — {rooms} rooms, "
+        f"{months[0]} to {months[-1]}",
+        months, occ, OUT / "preview_occupancy_by_month.png",
         "Occupancy %", fmt="{:.1f}%")
 
     channels, counts = zip(*con.execute(
@@ -68,7 +84,7 @@ def main():
         "SELECT room_type, "
         "100.0 * SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END) / COUNT(*) "
         "FROM fact_bookings GROUP BY room_type ORDER BY 2 DESC"))
-    bar("Cancellation rate by room type (%) — Standard cancels most",
+    bar("Cancellation rate by room type (%)",
         list(types), list(rates),
         OUT / "preview_cancellations_by_room_type.png",
         "Cancellation %", fmt="{:.1f}%")

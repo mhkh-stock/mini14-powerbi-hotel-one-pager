@@ -1,0 +1,16 @@
+rooms: 40
+bookings: 598
+stayed: 488
+cancelled: 85
+no-show: 25
+payments: 598
+collected paid revenue (full booking totals): PKR 18,125,500
+room revenue in window 2026-01 to 2026-06 (allocated by night): PKR 18,058,700
+refunded amount (cancelled bookings): PKR 2,312,400
+room-nights sold in window: 1470 / 7240 available
+occupancy rate: 20.3%
+ADR (avg daily rate): PKR 12,285
+RevPAR: PKR 2,494
+cancellation rate: 14.2%
+best revenue month (allocated): 2026-04 (PKR 3,643,500)
+top channel by revenue (allocated): OTA (PKR 6,714,300)

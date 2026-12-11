@@ -8,7 +8,7 @@ import csv
 import re
 import sqlite3
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,17 +102,34 @@ def main():
 
     print("== headline numbers (recomputed from the CSVs) ==")
     revenue = sum(int(p["amount_pkr"]) for p in paid)
-    room_nights = sum(int(b["nights"]) for b in stayed)
+    # Period allocation: only nights inside Jan-Jun 2026 count.
+    _first, _last = date(2026, 1, 1), date(2026, 6, 30)
+    room_nights = 0
+    room_revenue = 0
+    monthly_alloc = {}
+    for b in stayed:
+        _day = max(date.fromisoformat(b["checkin_date"]), _first)
+        _end = min(date.fromisoformat(b["checkout_date"]),
+                   _last + timedelta(days=1))
+        while _day < _end:
+            room_nights += 1
+            room_revenue += int(b["nightly_rate_pkr"])
+            monthly_alloc[_day.strftime("%Y-%m")] = \
+                monthly_alloc.get(_day.strftime("%Y-%m"), 0) \
+                + int(b["nightly_rate_pkr"])
+            _day += timedelta(days=1)
     check("paid revenue is PKR 18,125,500",
           revenue == 18125500, f"PKR {revenue:,}")
-    check("room-nights sold is 1,475", room_nights == 1475,
+    check("room-nights sold in window is 1,470 (allocated)", room_nights == 1470,
           f"got {room_nights}")
-    check("occupancy is 20.4% (1,475 / 7,240)",
-          abs(room_nights / (40 * 181) * 100 - 20.4) < 0.05)
-    check("ADR is PKR 12,288",
-          abs(revenue / room_nights - 12288) < 1, f"PKR {revenue / room_nights:,.0f}")
-    check("RevPAR is PKR 2,504",
-          abs(revenue / (40 * 181) - 2504) < 1, f"PKR {revenue / (40 * 181):,.0f}")
+    check("occupancy is 20.3% (1,470 / 7,240)",
+          abs(room_nights / (40 * 181) * 100 - 20.3) < 0.05)
+    check("ADR is PKR 12,285 (allocated room revenue / nights)",
+          abs(room_revenue / room_nights - 12285) < 1, f"PKR {room_revenue / room_nights:,.0f}")
+    check("RevPAR is PKR 2,494 (allocated)",
+          abs(room_revenue / (40 * 181) - 2494) < 1, f"PKR {room_revenue / (40 * 181):,.0f}")
+    check("room revenue in window is PKR 18,058,700",
+          room_revenue == 18058700, f"PKR {room_revenue:,}")
     check("cancellation rate is 14.2% (85/598)",
           abs(len(cancelled) / len(bookings) * 100 - 14.2) < 0.05)
     check("avg length of stay is 3.02 nights",
@@ -125,10 +142,9 @@ def main():
           max(("OTA", "Direct", "Walk-in", "Travel Agent"),
               key=lambda c: sum(int(b["total_pkr"]) for b in stayed
                                if b["channel"] == c)) == "OTA")
-    check("May is the best revenue month (PKR 3,690,700)",
-          max(("2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"),
-              key=lambda m: sum(int(b["total_pkr"]) for b in stayed
-                               if b["checkin_date"][:7] == m)) == "2026-05")
+    check("April is the best revenue month allocated (PKR 3,643,500)",
+          max(monthly_alloc, key=monthly_alloc.get) == "2026-04"
+          and monthly_alloc["2026-04"] == 3643500)
     check("Standard cancels most (17.2%), Family Suite least (10.3%)",
           abs(sum(1 for b in bookings if b["room_type"] == "Standard"
                   and b["status"] == "cancelled") /
@@ -156,22 +172,19 @@ def main():
     dlx_rev = sum(int(b["total_pkr"]) for b in dlx)
     std_rev = sum(int(b["total_pkr"]) for b in std)
     check("Deluxe earns more than Standard with 78 fewer bookings "
-          "(143 / PKR 5,643,000 vs 221 / PKR 5,517,900)",
+          "(143 / PKR 5,643,000 vs 221 / PKR 5,517,900 collected)",
           len(dlx) == 143 and len(std) == 221
           and dlx_rev == 5643000 and std_rev == 5517900,
           f"{len(dlx)} / {dlx_rev:,} vs {len(std)} / {std_rev:,}")
     check("one Deluxe booking is worth ~1.6 Standard bookings",
           abs((dlx_rev / len(dlx)) / (std_rev / len(std)) - 1.58) < 0.02,
           f"{(dlx_rev / len(dlx)) / (std_rev / len(std)):.2f}x")
-    monthly_rev = {m: sum(int(b["total_pkr"]) for b in stayed
-                          if b["checkin_date"][:7] == m)
-                   for m in ("2026-01", "2026-02", "2026-03",
-                             "2026-04", "2026-05", "2026-06")}
-    check("monthly revenue is Jan 2,293,700 -> May 3,690,700 -> "
-          "Jun 2,909,400",
-          monthly_rev == {"2026-01": 2293700, "2026-02": 2341700,
-                          "2026-03": 3201500, "2026-04": 3688500,
-                          "2026-05": 3690700, "2026-06": 2909400},
+    monthly_rev = monthly_alloc
+    check("monthly allocated revenue is Jan 2,099,600 -> Apr 3,643,500 "
+          "-> Jun 3,032,700",
+          monthly_rev == {"2026-01": 2099600, "2026-02": 2509400,
+                          "2026-03": 3165200, "2026-04": 3643500,
+                          "2026-05": 3608300, "2026-06": 3032700},
           f"{monthly_rev}")
     monthly_stayed = {m: sum(1 for b in stayed
                              if b["checkin_date"][:7] == m)
@@ -206,6 +219,10 @@ def main():
                           ("Deluxe", 10.6), ("Family Suite", 10.3))))
 
     print("== SQLite model ==")
+    if not DB.exists():
+        check("database exists", False, "run python3 src/build_model.py")
+        print(f"\n{passed} passed, {failed} failed")
+        return 1
     con = sqlite3.connect(DB)
     check("DB holds 40 rooms",
           con.execute("SELECT COUNT(*) FROM dim_room").fetchone()[0] == 40)
@@ -218,9 +235,9 @@ def main():
     check("DB paid revenue reconciles to CSV",
           con.execute("SELECT SUM(amount_pkr) FROM fact_payments "
                       "WHERE status='paid'").fetchone()[0] == revenue)
-    check("DB room-nights reconcile to CSV",
+    check("DB stayed nights total 1,475 (1,470 fall in the window)",
           con.execute("SELECT SUM(nights) FROM fact_bookings "
-                      "WHERE status='stayed'").fetchone()[0] == room_nights)
+                      "WHERE status='stayed'").fetchone()[0] == 1475)
     check("DB has 181 date rows (Jan–Jun 2026)",
           con.execute("SELECT COUNT(*) FROM dim_date").fetchone()[0] == 181)
     check("DB monthly occupancy never exceeds 100%",
@@ -234,7 +251,8 @@ def main():
 
     print("== DAX + previews ==")
     dax = (ROOT / "dax" / "measures.dax").read_text(encoding="utf-8")
-    for measure in ["Total Revenue", "Room Nights Sold", "Occupancy Rate",
+    for measure in ["Total Revenue", "Room Revenue", "Room Nights Sold",
+                    "Occupancy Rate",
                     "ADR", "RevPAR", "Total Bookings", "Cancellation Rate",
                     "Avg Length of Stay", "Avg Guests per Booking",
                     "Revenue Share by Channel", "Refunded Payments"]:
@@ -249,6 +267,9 @@ def main():
               f"{p.stat().st_size if p.exists() else 0} bytes")
     check("kpi_summary.txt exists",
           (OUT / "kpi_summary.txt").exists())
+
+    check("DAX derives available room-nights (no hardcoded 40 * 181)",
+          "COUNTROWS ( ALL ( dim_room ) )" in dax and "40 * 181" not in dax)
 
     print("== suite size ==")
     # The README names the exact check count; this check pins it, so a

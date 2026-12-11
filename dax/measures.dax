@@ -2,33 +2,71 @@
 // Paste into Power BI: Modeling -> New measure, one block at a time.
 // Every measure has a Python-computed twin in src/checks.py — the two
 // must agree, or the model (not the measure) is wrong.
-// Window: Jan–Jun 2026, 40 rooms, 181 days -> 7,240 available room-nights.
+// Window: the dim_date range (Jan–Jun 2026, 181 days on the SAMPLE
+// data). Occupancy / ADR / RevPAR allocate nights and revenue to
+// the window, so a stay crossing the window edge contributes only
+// its in-window nights.
 
 // ---- Revenue ----
+// Collected: full paid booking totals, whenever the nights fall.
 Total Revenue =
 CALCULATE (
     SUM ( fact_payments[amount_pkr] ),
     fact_payments[status] = "paid"
 )
 
-// Room-nights actually sold: stayed bookings only. Cancelled and
+// Room revenue inside the selected window, allocated by night.
+Room Revenue =
+VAR WinStart = MIN ( dim_date[date] )
+VAR WinEnd = MAX ( dim_date[date] ) + 1
+RETURN
+    SUMX (
+        FILTER ( fact_bookings, fact_bookings[status] = "stayed" ),
+        fact_bookings[nightly_rate_pkr]
+            * MAX (
+                0,
+                DATEDIFF (
+                    MAX ( fact_bookings[checkin_date], WinStart ),
+                    MIN ( fact_bookings[checkout_date], WinEnd ),
+                    DAY
+                )
+            )
+    )
+
+// Room-nights actually sold inside the window. Cancelled and
 // no-show bookings never occupied a room.
 Room Nights Sold =
-SUMX (
-    FILTER ( fact_bookings, fact_bookings[status] = "stayed" ),
-    fact_bookings[nights]
+VAR WinStart = MIN ( dim_date[date] )
+VAR WinEnd = MAX ( dim_date[date] ) + 1
+RETURN
+    SUMX (
+        FILTER ( fact_bookings, fact_bookings[status] = "stayed" ),
+        MAX (
+            0,
+            DATEDIFF (
+                MAX ( fact_bookings[checkin_date], WinStart ),
+                MIN ( fact_bookings[checkout_date], WinEnd ),
+                DAY
+            )
+        )
+    )
+
+// Available room-nights = rooms x days in the selected window
+// (40 x 181 = 7,240 on the SAMPLE data) — derived, never typed in.
+Occupancy Rate =
+DIVIDE (
+    [Room Nights Sold],
+    COUNTROWS ( ALL ( dim_room ) ) * COUNTROWS ( dim_date )
 )
 
-// 40 rooms x 181 days = 7,240 available room-nights. If the hotel
-// adds rooms or the window changes, update the two constants.
-Occupancy Rate =
-DIVIDE ( [Room Nights Sold], 40 * 181 )
-
 ADR =
-DIVIDE ( [Total Revenue], [Room Nights Sold] )
+DIVIDE ( [Room Revenue], [Room Nights Sold] )
 
 RevPAR =
-DIVIDE ( [Total Revenue], 40 * 181 )
+DIVIDE (
+    [Room Revenue],
+    COUNTROWS ( ALL ( dim_room ) ) * COUNTROWS ( dim_date )
+)
 
 // ---- Bookings ----
 Total Bookings = COUNTROWS ( fact_bookings )

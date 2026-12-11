@@ -1,4 +1,5 @@
-# Rebuildable artefacts — never uploaded to GitHub
 *.db
 __pycache__/
 *.pyc
+.venv/
+.env
